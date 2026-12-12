@@ -63,6 +63,6 @@ def judge_criterion(criterion_text: str, note: str,
     except Exception:
         return None
 
-    if met and quote and quote not in note:
-        return None  # hallucinated evidence -> reject, caller falls back
+    if met and (not quote.strip() or quote not in note):
+        return None  # missing or hallucinated evidence -> reject, caller falls back
     return met, quote

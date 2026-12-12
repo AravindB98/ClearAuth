@@ -75,3 +75,40 @@ def test_api_health_and_policy_search():
     assert client.get("/health").json()["policies_loaded"] >= 3
     hits = client.get("/policies/search", params={"q": "knee replacement osteoarthritis"}).json()
     assert hits and hits[0]["policy_id"] == "MP-ORT-012"
+
+
+def test_llm_met_without_quote_is_not_evidence(monkeypatch):
+    from app import llm
+
+    class FakeMessages:
+        def __init__(self, text):
+            self.text = text
+
+        def create(self, **kwargs):
+            class Block:
+                pass
+            block = Block()
+            block.text = self.text
+            msg = Block()
+            msg.content = [block]
+            return msg
+
+    class FakeClient:
+        def __init__(self, text):
+            self.messages = FakeMessages(text)
+
+    note = "Patient reports headaches."
+    monkeypatch.setattr(llm, "llm_available", lambda: True)
+    import sys, types
+    fake = types.SimpleNamespace(Anthropic=lambda: FakeClient('{"met": true, "quote": ""}'))
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+    assert llm.judge_criterion("any criterion", note) is None
+
+    fake = types.SimpleNamespace(Anthropic=lambda: FakeClient('{"met": true, "quote": "  "}'))
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+    assert llm.judge_criterion("any criterion", note) is None
+
+    fake = types.SimpleNamespace(
+        Anthropic=lambda: FakeClient('{"met": true, "quote": "reports headaches"}'))
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+    assert llm.judge_criterion("any criterion", note) == (True, "reports headaches")
